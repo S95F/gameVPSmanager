@@ -6,8 +6,11 @@ package web
 
 import (
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/S95F/gameVPSmanager/internal/auth"
+	"github.com/S95F/gameVPSmanager/internal/instance"
 )
 
 // browserRoute is one row of the browser route table. The table exists as
@@ -15,10 +18,13 @@ import (
 // TestBrowserRoutesRequireSession hits every non-public row anonymously, and
 // TestSSERoutesLiveUnderStreamPrefix holds every SSE row under /stream/.
 type browserRoute struct {
+	// method is the one HTTP method the route answers; empty means any, which
+	// only the catch-all uses.
 	method  string
 	pattern string
-	// public routes are reachable without a session: the login pages and
-	// /static only (web-dashboard-3; /healthz is registered outside the mux).
+	// public routes are reachable without a session: the login and enrolment
+	// pages, and the catch-all 404, which reads nothing (web-dashboard-3).
+	// /healthz and /static are registered outside this mux, in Handler.
 	public bool
 	// sse routes serve text/event-stream and must live under /stream/ so the
 	// Caddy stream matcher can never drift (D-38).
@@ -27,7 +33,7 @@ type browserRoute struct {
 }
 
 var browserRoutes = []browserRoute{
-	// ── Public: login and static assets ─────────────────────────────────────
+	// ── Public: login, enrolment and the 404 ────────────────────────────────
 	{method: "GET", pattern: "/login", public: true, handler: (*Server).handleLoginForm},
 	{method: "POST", pattern: "/login", public: true, handler: (*Server).handleLoginSubmit},
 	{method: "GET", pattern: "/login/totp", public: true, handler: (*Server).handleTOTPForm},
@@ -36,7 +42,13 @@ var browserRoutes = []browserRoute{
 	// authenticated by the token itself (web-dashboard-6).
 	{method: "GET", pattern: "/enrol", public: true, handler: (*Server).handleEnrolForm},
 	{method: "POST", pattern: "/enrol", public: true, handler: (*Server).handleEnrolSubmit},
-	{method: "GET", pattern: "/static/{file}", public: true, handler: (*Server).handleStatic},
+	// The catch-all: an address nothing else serves gets the 404 page rather
+	// than the mux's bare line of text. Every real route is a more specific
+	// pattern and wins; this one touches no backend, so it tells an anonymous
+	// visitor exactly what the bare 404 did — nothing. It answers every
+	// method: registered for GET alone, the mux met a POST to an unknown
+	// address with "405, try GET", and GET there is a 404.
+	{pattern: "/", public: true, handler: (*Server).handleNotFound},
 
 	// ── Session required ────────────────────────────────────────────────────
 	{method: "POST", pattern: "/logout", handler: (*Server).handleLogout},
@@ -69,10 +81,22 @@ func buildBrowserMux(s *Server) http.Handler {
 		var h http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			rt.handler(s, w, r)
 		})
+		if strings.Contains(rt.pattern, "{name}") {
+			// Inside RequireAuth: an anonymous visitor is still sent to sign
+			// in and learns nothing about which names are legal.
+			h = instanceNamed(h, renderInstanceNotFound)
+		}
 		if !rt.public {
 			h = auth.RequireAuth(h)
+			if rt.method == "POST" && rt.pattern != "/logout" {
+				h = noteSignedOut(h)
+			}
 		}
-		mux.Handle(rt.method+" "+rt.pattern, h)
+		pattern := rt.pattern
+		if rt.method != "" {
+			pattern = rt.method + " " + pattern
+		}
+		mux.Handle(pattern, h)
 	}
 
 	protection := http.NewCrossOriginProtection()
@@ -81,6 +105,44 @@ func buildBrowserMux(s *Server) http.Handler {
 		_ = protection.AddTrustedOrigin(origin)
 	}
 	return s.sessions.LoadSession(protection.Handler(mux))
+}
+
+// instanceNamed wraps a route whose pattern carries {name}. A name that
+// cannot be an instance — "A", "Bad_Name", "../../etc" — is answered as the
+// missing server it is, before any backend sees it. The backends derive a
+// socket path or a unit name from the name, and that derivation panics on a
+// bad one (instance.MustValidName): in this process that was a stack trace
+// per request, and through console.send it was gvmd itself going down.
+func instanceNamed(next http.Handler, notFound func(http.ResponseWriter, *http.Request, string)) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if name := r.PathValue("name"); instance.ValidateName(name) != nil {
+			notFound(w, r, name)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// signedOutNotice is what someone reads after signing back in when a button
+// press met an expired session: the press itself was dropped.
+const signedOutNotice = "You were signed out before that went through, so nothing was changed. Try it again."
+
+// signedOutNoticeTTL has to cover a password and an authenticator code being
+// typed; the pending-login step allows five minutes on its own.
+const signedOutNoticeTTL = 10 * time.Minute
+
+// noteSignedOut wraps a mutation route. RequireAuth sends an anonymous POST
+// to the login page and then back to the page the form was on — it cannot
+// replay the POST — so without a word the person lands there with no sign of
+// whether their Restart happened. This queues that word. Signing out is the
+// one mutation left alone: an expired session there needs no apology.
+func noteSignedOut(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := auth.FromContext(r.Context()); !ok {
+			setFlashFor(w, signedOutNotice, signedOutNoticeTTL)
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // handleRoot redirects / to the instance list.

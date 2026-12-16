@@ -69,7 +69,7 @@ func (s *Server) bootstrapIfEmpty(w http.ResponseWriter, r *http.Request) bool {
 	fmt.Fprint(w, `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">`)
 	fmt.Fprint(w, `<meta name="viewport" content="width=device-width, initial-scale=1">`)
 	fmt.Fprint(w, `<title>gvm — set up the first account</title>`)
-	fmt.Fprint(w, `<link rel="stylesheet" href="/static/gvm.css">`)
+	fmt.Fprint(w, stylesheetLink)
 	fmt.Fprint(w, `</head><body><main><h1>No accounts yet</h1>`)
 	fmt.Fprint(w, `<p>This dashboard has no users. On the host, as root, create the first owner:</p>`)
 	fmt.Fprint(w, `<pre>sudo gvm user create --email you@example.com --role owner</pre>`)
@@ -232,7 +232,7 @@ func renderLoginPage(w http.ResponseWriter, status int, next, errMsg string) {
 	fmt.Fprint(w, `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">`)
 	fmt.Fprint(w, `<meta name="viewport" content="width=device-width, initial-scale=1">`)
 	fmt.Fprint(w, `<title>gvm — sign in</title>`)
-	fmt.Fprint(w, `<link rel="stylesheet" href="/static/gvm.css">`)
+	fmt.Fprint(w, stylesheetLink)
 	fmt.Fprint(w, `</head><body><main><h1>Sign in</h1>`)
 	if errMsg != "" {
 		fmt.Fprintf(w, `<p class="flash">%s</p>`, htmlEscape(errMsg))
@@ -251,7 +251,7 @@ func renderTOTPPage(w http.ResponseWriter, status int, errMsg string) {
 	fmt.Fprint(w, `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">`)
 	fmt.Fprint(w, `<meta name="viewport" content="width=device-width, initial-scale=1">`)
 	fmt.Fprint(w, `<title>gvm — verification code</title>`)
-	fmt.Fprint(w, `<link rel="stylesheet" href="/static/gvm.css">`)
+	fmt.Fprint(w, stylesheetLink)
 	fmt.Fprint(w, `</head><body><main><h1>Verification code</h1>`)
 	if errMsg != "" {
 		fmt.Fprintf(w, `<p class="flash">%s</p>`, htmlEscape(errMsg))

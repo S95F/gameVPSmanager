@@ -9,6 +9,9 @@ package web
 
 import (
 	"net/http"
+	"strings"
+
+	"github.com/S95F/gameVPSmanager/internal/webapi"
 )
 
 // apiRoute is one row of the API route table; see browserRoute for why the
@@ -45,10 +48,20 @@ func buildAPIMux(s *Server) http.Handler {
 		var h http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			rt.handler(s, w, r)
 		})
+		if strings.Contains(rt.pattern, "{name}") {
+			// The same guard as the browser mux, inside the bearer check.
+			h = instanceNamed(h, apiInstanceNotFound)
+		}
 		if !rt.public {
 			h = s.bearer.Wrap(h)
 		}
 		mux.Handle(rt.method+" "+rt.pattern, h)
 	}
 	return mux
+}
+
+// apiInstanceNotFound is the API's answer for a name that cannot be an
+// instance: the same envelope as a name the host does not have.
+func apiInstanceNotFound(w http.ResponseWriter, r *http.Request, _ string) {
+	webapi.WriteError(w, r, http.StatusNotFound, webapi.CodeNotFound, "instance not found", nil)
 }

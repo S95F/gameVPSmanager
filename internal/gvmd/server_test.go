@@ -148,6 +148,39 @@ func TestLeaseRefusalCarriesTheLine(t *testing.T) {
 	}
 }
 
+// TestIllegalInstanceNameNeverReachesTheBackend: the real backend derives
+// socket paths and unit names through instance.MustValidName, which panics on
+// a bad name, and nothing recovers a panic in a connection's goroutine. One
+// console.send for an instance called "A" took the daemon down. The gateway
+// answers such a name itself — it is simply not an instance on this host.
+func TestIllegalInstanceNameNeverReachesTheBackend(t *testing.T) {
+	r := &recorder{}
+	s := newTestServer(t, r)
+
+	for _, name := range []string{"A", "Bad_Name", "a", "pz--main", "-pz", "../../etc/passwd", "pz1/../pz2", "pz1\n"} {
+		for _, req := range []Request{
+			{Verb: VerbConsoleSend, Instance: name, Line: "say hello"},
+			{Verb: VerbStart, Instance: name},
+			{Verb: VerbStop, Instance: name},
+			{Verb: VerbRestart, Instance: name},
+			{Verb: VerbBackupNow, Instance: name},
+		} {
+			resp := s.dispatch(context.Background(), req)
+			if resp.OK || resp.Code != CodeNotFound {
+				t.Errorf("%s %q: %+v, want not_found", req.Verb, name, resp)
+			}
+		}
+	}
+	if len(r.calls) != 0 {
+		t.Errorf("an illegal name reached the backend: %q", r.calls)
+	}
+
+	// A legal name still goes through.
+	if resp := s.dispatch(context.Background(), Request{Verb: VerbConsoleSend, Instance: "pz1", Line: "say hello"}); !resp.OK {
+		t.Errorf("a legal name was refused: %+v", resp)
+	}
+}
+
 func TestDispatchConsoleSend(t *testing.T) {
 	r := &recorder{}
 	s := newTestServer(t, r)
