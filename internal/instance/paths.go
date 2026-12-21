@@ -271,6 +271,42 @@ func InstanceJobLockPath(name string) string {
 // LoadCredential= line names (D-02). Key is "rcon", "admin" or "join".
 func (p Paths) Secret(key string) string { return path.Join(p.SecretsDir, key) }
 
+// The systemd credential ids under which the unit hands the runner its own
+// definition.
+//
+// The runner is User=gvm-<name>, a member of no shared group at all (section
+// 6.4), and /etc/gvm is 0750 root:gvm -- so it cannot open the two files that
+// say what it is. Loosening either rule to let it would put every instance
+// account one group away from every other instance's spec. Instead `gvm apply`
+// writes a LoadCredential= line for each file: systemd reads them as root
+// before it drops to User=, and the runner finds a private, read-only copy
+// under $CREDENTIALS_DIRECTORY -- the mechanism D-02 already uses for secrets.
+//
+// Both ids carry a '.', which no secret id may contain (secrets' nameRE), so
+// neither can ever collide with a credential a manifest declares.
+const (
+	CredInstanceSpec = "gvm.instance.yaml"
+	CredManifestLock = "gvm.manifest.lock.yaml"
+)
+
+// DefinitionCredential is one definition file and the credential id it is
+// loaded under.
+type DefinitionCredential struct {
+	ID   string
+	Path string
+}
+
+// DefinitionCredentials is the pair of LoadCredential= lines every instance's
+// drop-in carries, in the order they are written. `gvm apply` renders them and
+// `gvm run` reads them back, both from here, so the unit cannot load an id the
+// runner does not look for.
+func (p Paths) DefinitionCredentials() []DefinitionCredential {
+	return []DefinitionCredential{
+		{ID: CredInstanceSpec, Path: p.Spec},
+		{ID: CredManifestLock, Path: p.ManifestLock},
+	}
+}
+
 // JobLog is where one job run's output lands.
 func (p Paths) JobLog(jobID string) string { return path.Join(p.JobLogDir, jobID+".log") }
 

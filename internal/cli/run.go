@@ -135,19 +135,36 @@ type runSpec struct {
 }
 
 func loadRunSpec(name string, p instance.Paths, getenv func(string) string) (*runSpec, error) {
-	in, diags, err := spec.LoadInstance(p.Spec)
+	credDir := getenv("CREDENTIALS_DIRECTORY")
+
+	// Diagnostics stay attributed to the real paths under /etc/gvm whichever
+	// copy the bytes came from: that is the file an operator can edit, and the
+	// credential copy is gone the moment the unit stops.
+	specRaw, err := readDefinition(name, credDir, instance.CredInstanceSpec, p.Spec)
 	if err != nil {
 		return nil, err
+	}
+	in, diags, err := spec.ParseInstance(p.Spec, specRaw)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", p.Spec, err)
 	}
 	if diags.HasErrors() {
 		return nil, fmt.Errorf("%s: %s", p.Spec, firstErrorDiag(diags))
 	}
 
-	// LoadPinned, not LoadPinnedFor: the pin comparison belongs to preflight,
-	// which turns a mismatch into exit 64 and a STATUS= line naming both
-	// revisions. Verifying it here would produce the same refusal with
-	// the wrong exit code, and systemd would retry it forever.
-	m, err := spec.LoadPinned(p.SpecDir)
+	// Parsed, not verified against the instance's pin: the pin comparison
+	// belongs to preflight, which turns a mismatch into exit 64 and a STATUS=
+	// line naming both revisions. Verifying it here would produce the same
+	// refusal with the wrong exit code, and systemd would retry it forever.
+	pinPath := spec.PinPath(p.SpecDir)
+	pinRaw, err := readDefinition(name, credDir, instance.CredManifestLock, pinPath)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("%w: %s", spec.ErrNoPin, pinPath)
+		}
+		return nil, err
+	}
+	m, err := spec.ParsePinned(pinPath, pinRaw)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +181,6 @@ func loadRunSpec(name string, p instance.Paths, getenv func(string) string) (*ru
 			"a runtime render of it would silently be zero", spec.PinPath(p.SpecDir), strings.Join(bad, ", "))
 	}
 
-	credDir := getenv("CREDENTIALS_DIRECTORY")
 	sec := spec.SecretValues{}
 	ids := make([]string, 0, len(refs.secretNames))
 	for _, tmpl := range refs.secretNames {
@@ -195,6 +211,39 @@ func loadRunSpec(name string, p instance.Paths, getenv func(string) string) (*ru
 		CredIDs:  ids,
 		CredDir:  credDir,
 	}, nil
+}
+
+// readDefinition returns the bytes of one of the instance's two definition
+// files: the copy systemd loaded as a credential when there is one, and the
+// file itself otherwise.
+//
+// Under the unit there has to be a credential. The runner is User=gvm-<name>,
+// in no shared group (section 6.4), and /etc/gvm is 0750 root:gvm, so the open
+// below would be refused; `gvm apply` writes a LoadCredential= line for each
+// file and systemd, as root, hands over a private read-only copy before it
+// drops privileges (instance.DefinitionCredentials). Everywhere else -- a root
+// shell, a test -- there is no credentials directory and the file is read.
+//
+// A credentials directory WITHOUT the id is a drop-in rendered before gvm
+// delivered the definition this way. The file is still tried, so that a root
+// caller keeps working, and the refusal an instance account then gets says
+// which command repairs it instead of only "permission denied".
+func readDefinition(name, credDir, credID, path string) ([]byte, error) {
+	if credDir != "" {
+		b, err := os.ReadFile(filepath.Join(credDir, credID))
+		if err == nil {
+			return b, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("credential %s (a copy of %s): %w", credID, path, err)
+		}
+	}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrPermission) {
+		return nil, fmt.Errorf("%w; the unit's drop-in does not hand %s its definition: "+
+			"run `sudo gvm apply %s`, then start it again", err, name, name)
+	}
+	return b, err
 }
 
 func renderData(name string, in *spec.Instance, sec spec.SecretValues) spec.RenderData {

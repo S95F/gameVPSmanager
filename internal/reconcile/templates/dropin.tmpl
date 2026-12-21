@@ -47,6 +47,15 @@ Environment={{ .Key }}={{ .Value }}
 # these exact properties before writing this file (D-15).
 ProtectHome={{ .Sandbox.ProtectHome }}
 ReadWritePaths={{ .PathsLine }}
+
+# This account is not in group gvm and /etc/gvm is 0750 root:gvm, so the
+# runner cannot open its own definition. systemd reads these two files as root
+# before it drops privileges and hands the runner a private read-only copy
+# under CREDENTIALS_DIRECTORY, the way it delivers a secret (D-02). Neither
+# holds a secret. Both must exist or the unit will not start.
+{{- range .Definition }}
+LoadCredential={{ .ID }}:{{ .Path }}
+{{- end }}
 {{- if .Creds }}
 {{ range .Creds }}
 LoadCredential={{ .ID }}:{{ .Path }}
