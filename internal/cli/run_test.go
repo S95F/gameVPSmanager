@@ -114,6 +114,101 @@ func writeInstance(t *testing.T, p instance.Paths, instYAML, old, new string) {
 
 func noEnv(string) string { return "" }
 
+// credEnv is a getenv that answers CREDENTIALS_DIRECTORY and nothing else.
+func credEnv(dir string) func(string) string {
+	return func(k string) string {
+		if k == "CREDENTIALS_DIRECTORY" {
+			return dir
+		}
+		return ""
+	}
+}
+
+// moveToCredentials turns an on-disk definition into what the unit sees: the
+// two files exist only as credentials, and nothing is left at their /etc paths.
+// That is the runner's real situation -- it is an account that cannot open
+// /etc/gvm at all -- and it is modelled by absence rather than by a chmod,
+// because a mode bit means nothing on the Windows development machine and
+// nothing to a test running as root.
+func moveToCredentials(t *testing.T, p instance.Paths) string {
+	t.Helper()
+	credDir := t.TempDir()
+	for id, src := range map[string]string{
+		instance.CredInstanceSpec: p.Spec,
+		instance.CredManifestLock: p.ManifestLock,
+	} {
+		b, err := os.ReadFile(src)
+		if err != nil {
+			t.Fatalf("read %s: %v", src, err)
+		}
+		if err := os.WriteFile(filepath.Join(credDir, id), b, 0o400); err != nil {
+			t.Fatalf("write credential %s: %v", id, err)
+		}
+		if err := os.Remove(src); err != nil {
+			t.Fatalf("remove %s: %v", src, err)
+		}
+	}
+	return credDir
+}
+
+// TestTheRunnerReadsItsDefinitionFromItsCredentials.
+//
+// The first start on a real systemd host failed here: `gvm run` is
+// User=gvm-<name>, /etc/gvm is 0750 root:gvm, and the runner opened its spec by
+// path. The definition now arrives the way a secret does, and the runner must
+// be able to start from the credential copies alone.
+func TestTheRunnerReadsItsDefinitionFromItsCredentials(t *testing.T) {
+	p := testPaths(t, "pz-main")
+	writeInstance(t, p, adoptedPZ, "", "")
+	credDir := moveToCredentials(t, p)
+
+	ld, err := loadRunSpec("pz-main", p, credEnv(credDir))
+	if err != nil {
+		t.Fatalf("loadRunSpec with the definition only in CREDENTIALS_DIRECTORY: %v", err)
+	}
+	if got := ld.Instance.Spec.Game; got != "projectzomboid" {
+		t.Errorf("instance game = %q, want projectzomboid", got)
+	}
+	if got := ld.Manifest.Metadata.ID; got != "projectzomboid" {
+		t.Errorf("pinned manifest id = %q, want projectzomboid", got)
+	}
+}
+
+// TestDefinitionDiagnosticsNameTheRealFile: a spec that does not parse is
+// reported against /etc/gvm/instances/<name>.yaml, which an operator can edit,
+// and never against the credential copy, which is gone when the unit stops.
+func TestDefinitionDiagnosticsNameTheRealFile(t *testing.T) {
+	p := testPaths(t, "pz-main")
+	writeInstance(t, p, "spec: [unterminated\n", "", "")
+	credDir := moveToCredentials(t, p)
+
+	_, err := loadRunSpec("pz-main", p, credEnv(credDir))
+	if err == nil {
+		t.Fatal("a spec that does not parse was accepted")
+	}
+	if !strings.Contains(err.Error(), p.Spec) {
+		t.Errorf("error = %q; want it to name %s", err, p.Spec)
+	}
+	if strings.Contains(err.Error(), credDir) {
+		t.Errorf("error = %q; it names the credential copy, which the operator cannot fix", err)
+	}
+}
+
+// TestAMissingPinIsStillErrNoPin: with a credentials directory present but no
+// pin anywhere, the refusal is the same sentinel LoadPinned always returned.
+func TestAMissingPinIsStillErrNoPin(t *testing.T) {
+	p := testPaths(t, "pz-main")
+	writeInstance(t, p, adoptedPZ, "", "")
+	if err := os.Remove(p.ManifestLock); err != nil {
+		t.Fatalf("remove pin: %v", err)
+	}
+
+	_, err := loadRunSpec("pz-main", p, credEnv(t.TempDir()))
+	if !errors.Is(err, spec.ErrNoPin) {
+		t.Fatalf("error = %v, want ErrNoPin", err)
+	}
+}
+
 // The credential ids come from the manifest's OWN `.Secret.<name>` references,
 // so a secret added to a manifest is loaded without anybody remembering to add
 // it to a list. Project Zomboid names three, in two different spellings: the

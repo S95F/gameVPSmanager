@@ -231,6 +231,7 @@ type dropInModel struct {
 	CredEnv     []string
 	Sandbox     Sandbox
 	PathsLine   string
+	Definition  []Credential
 	Creds       []Credential
 	MissingLine string
 
@@ -361,6 +362,7 @@ func BuildDropIn(in DropInInput) ([]byte, Sandbox, error) {
 		CredEnv:      credEnv,
 		Sandbox:      sb,
 		PathsLine:    pathsLine,
+		Definition:   definitionCredentials(name),
 		Creds:        creds,
 		MissingLine:  missingLine(missing),
 		Resources:    inst.Spec.Resources,
@@ -503,6 +505,24 @@ func varValues(inst *spec.Instance) spec.VarValues {
 	out := spec.VarValues{}
 	for k, v := range inst.Spec.Vars {
 		out[k] = v
+	}
+	return out
+}
+
+// definitionCredentials is the pair of LoadCredential= lines that hand the
+// runner its own definition: the instance YAML and the pinned manifest.
+//
+// They are unconditional, unlike a secret's. The runner cannot start without
+// either file -- it runs as an account that cannot open /etc/gvm, so these
+// lines are the only way the bytes reach it -- and both exist by the time this
+// drop-in is written: `gvm apply` read the spec to get here and writes the pin
+// in an earlier step of the same plan. The ids and paths come from
+// instance.Paths so that `gvm run` reads back exactly what is loaded here.
+func definitionCredentials(name string) []Credential {
+	defs := instance.PathsFor(name).DefinitionCredentials()
+	out := make([]Credential, 0, len(defs))
+	for _, d := range defs {
+		out = append(out, Credential{ID: d.ID, Path: d.Path})
 	}
 	return out
 }

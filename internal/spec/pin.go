@@ -87,7 +87,18 @@ func LoadPinned(instanceDir string) (*Manifest, error) {
 		}
 		return nil, err
 	}
-	m, _, err := parseManifest(path, raw)
+	return ParsePinned(path, raw)
+}
+
+// ParsePinned is LoadPinned without the read.
+//
+// The runner is the caller that needs it: under its unit it cannot open
+// /etc/gvm at all, and receives the pinned bytes as a systemd credential
+// instead (instance.CredManifestLock). ref is what diagnostics are attributed
+// to and should stay the pin's real path, because that is the file an operator
+// can act on -- not a /run/credentials copy that is gone when the unit stops.
+func ParsePinned(ref string, raw []byte) (*Manifest, error) {
+	m, _, err := parseManifest(ref, raw)
 	if err != nil {
 		return nil, err
 	}

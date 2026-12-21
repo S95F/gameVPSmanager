@@ -10,6 +10,12 @@
 # `go build ./tools/devpreview` drops this at the repo root.
 /devpreview
 /devpreview.exe
+# ci/journey.sh builds these at the repo root; `go build ./tools/fixturegame`
+# drops /fixturegame(.exe) there too.
+/fixture
+/fixture.exe
+/fixturegame
+/fixturegame.exe
 *.test
 
 # Playwright smoke test (ci/smoke)
