@@ -23,6 +23,7 @@ import (
 
 	"github.com/S95F/gameVPSmanager/internal/auth"
 	consolepkg "github.com/S95F/gameVPSmanager/internal/console"
+	"github.com/S95F/gameVPSmanager/internal/lifecycle"
 	"github.com/S95F/gameVPSmanager/internal/webapi"
 )
 
@@ -31,24 +32,35 @@ import (
 type InstanceQuerier interface {
 	// ListInstances returns a lightweight summary for every instance.
 	ListInstances(ctx context.Context) ([]InstanceSummary, error)
-	// GetInstance returns a single instance by name.
+	// GetInstance returns a single instance by name. A name this host does
+	// not have is an error wrapping ErrInstanceNotFound. Any other error means
+	// the answer is not known, and the pages must not claim that it is.
 	GetInstance(ctx context.Context, name string) (*InstanceDetail, error)
 }
+
+// ErrInstanceNotFound means the host has no instance by that name. It is the
+// only failure the pages answer with "Server not found": the backend erroring
+// or timing out is not evidence that a server is gone.
+var ErrInstanceNotFound = errors.New("web: no such instance")
 
 // InstanceSummary is the data shown in the instance list.
 type InstanceSummary struct {
 	Name   string `json:"name"`
 	Status string `json:"status"`
 	Game   string `json:"game"`
+	// Phase is the lifecycle phase behind Status. The pages turn it into the
+	// status pill and the refresh cadence; empty renders the sentence alone.
+	Phase lifecycle.Phase `json:"phase,omitempty"`
 }
 
 // InstanceDetail is the data shown on the instance detail page.
 type InstanceDetail struct {
-	Name   string `json:"name"`
-	Status string `json:"status"`
-	Game   string `json:"game"`
-	Addr   string `json:"addr,omitempty"`
-	Port   int    `json:"port,omitempty"`
+	Name   string          `json:"name"`
+	Status string          `json:"status"`
+	Game   string          `json:"game"`
+	Phase  lifecycle.Phase `json:"phase,omitempty"`
+	Addr   string          `json:"addr,omitempty"`
+	Port   int             `json:"port,omitempty"`
 }
 
 // Dispatcher is the gvmd client behind the mutations. A lifecycle dispatch
@@ -172,6 +184,11 @@ func (s *Server) Handler() http.Handler {
 	// /healthz is unauthenticated by design: load balancers and uptime
 	// monitors hold no session (web-dashboard-3 exempts it).
 	root.Handle("GET /healthz", http.HandlerFunc(s.handleHealthz))
+	// /static is served here, outside the session middleware: the datastore
+	// down page links the stylesheet, and behind LoadSession a signed-in
+	// browser asking for it while Postgres is down would be handed that same
+	// 503 page instead of the CSS.
+	root.Handle("GET /static/{file}", http.HandlerFunc(s.handleStatic))
 	root.Handle("/api/v1/", buildAPIMux(s))
 	root.Handle("/", buildBrowserMux(s))
 	return webapi.RequestID(securityHeaders(root))

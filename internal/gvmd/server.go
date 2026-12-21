@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/S95F/gameVPSmanager/internal/identity"
+	"github.com/S95F/gameVPSmanager/internal/instance"
 	"github.com/S95F/gameVPSmanager/internal/platform"
 )
 
@@ -182,10 +183,20 @@ func validateFields(req Request) (Response, bool) {
 }
 
 // requireInstance is the shared argument check for the per-instance verbs.
+//
+// A name that cannot be an instance is answered not_found here, before any
+// backend sees it. Paths and unit names are derived through
+// instance.MustValidName, which panics on a bad name by design, and nothing
+// recovers a panic in a connection's goroutine: one console.send for an
+// instance called "A" used to take the whole daemon down.
 func requireInstance(req Request) (Response, bool) {
 	if strings.TrimSpace(req.Instance) == "" {
 		return Response{OK: false, Code: CodeBadRequest,
 			Error: fmt.Sprintf("verb %s needs an instance", req.Verb)}, false
+	}
+	if err := instance.ValidateName(req.Instance); err != nil {
+		return Response{OK: false, Code: CodeNotFound,
+			Error: fmt.Sprintf("no instance %q on this host", req.Instance)}, false
 	}
 	return Response{}, true
 }

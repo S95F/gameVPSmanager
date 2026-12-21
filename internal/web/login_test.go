@@ -243,18 +243,46 @@ func TestTOTPPageWithoutPendingRedirects(t *testing.T) {
 }
 
 // TestNextIsKeptOnSite: a scheme-relative or absolute next cannot bounce the
-// browser off this site after login.
+// browser off this site after login. Nor can the spellings a browser turns
+// into one: it reads "\" as "/" and drops tabs and newlines before resolving,
+// so "/\evil.example" and "/<tab>/evil.example" are "//evil.example" to it.
 func TestNextIsKeptOnSite(t *testing.T) {
-	id := &stubIdentity{users: 1, password: "right", code: "1", enrolled: true}
-	h := loginServer(t, id)
+	landing := func(next string) string {
+		t.Helper()
+		id := &stubIdentity{users: 1, password: "right", code: "1", enrolled: true}
+		h := loginServer(t, id)
+		rec := postForm(h, "/login", map[string]string{
+			"email": "alice@example.com", "password": "right", "next": next,
+		}, nil)
+		rec = postForm(h, "/login/totp", map[string]string{"code": "1"}, rec.Result().Cookies())
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("next=%q: login = %d, want 303", next, rec.Code)
+		}
+		return rec.Header().Get("Location")
+	}
 
-	rec := postForm(h, "/login", map[string]string{
-		"email": "alice@example.com", "password": "right", "next": "//evil.example/phish",
-	}, nil)
-	cookies := rec.Result().Cookies()
-	rec = postForm(h, "/login/totp", map[string]string{"code": "1"}, cookies)
-	if loc := rec.Header().Get("Location"); loc != "/instances" {
-		t.Errorf("open redirect: %q", loc)
+	for _, next := range []string{
+		"//evil.example/phish",
+		"https://evil.example/phish",
+		"/\\evil.example/phish",
+		"/\\/evil.example/phish",
+		"/\t/evil.example/phish",
+		"/\n/evil.example/phish",
+		"/\r/evil.example/phish",
+		"/i/pz-main\\..\\..\\evil",
+		"evil.example",
+		"",
+	} {
+		if loc := landing(next); loc != "/instances" {
+			t.Errorf("open redirect: next=%q landed on %q", next, loc)
+		}
+	}
+
+	// What the dashboard itself sends as next still works.
+	for _, next := range []string{"/i/pz-main", "/i/pz-main/console?tail=50", "/"} {
+		if loc := landing(next); loc != next {
+			t.Errorf("next=%q landed on %q", next, loc)
+		}
 	}
 }
 

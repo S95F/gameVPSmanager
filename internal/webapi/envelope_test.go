@@ -72,6 +72,25 @@ func TestDegradedPageNamesNoInstance(t *testing.T) {
 	}
 }
 
+// TestDegradedPageHasNoInlineStyle: the dashboard's CSP is style-src 'self',
+// so an inline <style> on this page is blocked and it renders unstyled. It
+// links the shared stylesheet instead, and speaks first to the reader who has
+// no shell on the host.
+func TestDegradedPageHasNoInlineStyle(t *testing.T) {
+	rec := httptest.NewRecorder()
+	ServeDegraded(rec, httptest.NewRequest("GET", "/instances", nil))
+	body := rec.Body.String()
+	if strings.Contains(body, "<style") || strings.Contains(body, " style=") {
+		t.Error("503 page carries inline style; the CSP blocks it")
+	}
+	if !strings.Contains(body, `<link rel="stylesheet" href="/static/gvm.css">`) {
+		t.Error("503 page should link the shared stylesheet")
+	}
+	if !strings.Contains(body, "If you do not run this host") {
+		t.Error("503 page should tell a moderator there is nothing they need to do")
+	}
+}
+
 // TestDegradedAPIIsEnvelope: the same entry point speaks JSON on /api/ paths.
 func TestDegradedAPIIsEnvelope(t *testing.T) {
 	rec := httptest.NewRecorder()

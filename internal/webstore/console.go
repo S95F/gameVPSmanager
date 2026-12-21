@@ -23,6 +23,11 @@ type Console struct{}
 // Stream dials the instance's console, replays the backlog (or resumes from
 // `from`), and follows until ctx ends.
 func (Console) Stream(ctx context.Context, instanceName string, from uint64, backlog int, emit func(console.Event)) error {
+	// The name comes from a URL. PathsFor panics on one that is not legal;
+	// a name like that is simply not a server this host has.
+	if err := instance.ValidateName(instanceName); err != nil {
+		return fmt.Errorf("%w: %v", web.ErrInstanceNotFound, err)
+	}
 	paths := instance.PathsFor(instanceName)
 	client, err := socket.Dial(ctx, paths.ConsoleSock)
 	if err != nil {

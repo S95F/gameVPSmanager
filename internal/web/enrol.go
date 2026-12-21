@@ -172,7 +172,7 @@ func renderEnrolDead(w http.ResponseWriter, status int, msg string) {
 	fmt.Fprint(w, `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">`)
 	fmt.Fprint(w, `<meta name="viewport" content="width=device-width, initial-scale=1">`)
 	fmt.Fprint(w, `<title>gvm — enrolment</title>`)
-	fmt.Fprint(w, `<link rel="stylesheet" href="/static/gvm.css">`)
+	fmt.Fprint(w, stylesheetLink)
 	fmt.Fprint(w, `</head><body><main><h1>Enrolment</h1>`)
 	fmt.Fprintf(w, `<p class="flash">%s</p>`, htmlEscape(msg))
 	fmt.Fprint(w, `</main></body></html>`)
@@ -184,7 +184,7 @@ func renderEnrolPage(w http.ResponseWriter, status int, token, email, secret, er
 	fmt.Fprint(w, `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">`)
 	fmt.Fprint(w, `<meta name="viewport" content="width=device-width, initial-scale=1">`)
 	fmt.Fprint(w, `<title>gvm — set up your account</title>`)
-	fmt.Fprint(w, `<link rel="stylesheet" href="/static/gvm.css">`)
+	fmt.Fprint(w, stylesheetLink)
 	fmt.Fprint(w, `</head><body><main>`)
 	fmt.Fprintf(w, `<h1>Set up your account</h1><p>for <strong>%s</strong></p>`, htmlEscape(email))
 	if errMsg != "" {

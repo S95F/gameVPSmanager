@@ -48,6 +48,48 @@ func TestDashboardTextShowsNoShellHints(t *testing.T) {
 	}
 }
 
+// TestEveryPhaseHasAPill is the same completeness property for the status
+// pill: a phase added to internal/lifecycle without a label fails here rather
+// than quietly losing its at-a-glance answer.
+func TestEveryPhaseHasAPill(t *testing.T) {
+	classes := map[string]bool{"pill-ok": true, "pill-busy": true, "pill-off": true, "pill-bad": true}
+	for _, p := range lifecycle.Phases() {
+		class, label, ok := DashboardPill(p)
+		if !ok || strings.TrimSpace(label) == "" {
+			t.Errorf("lifecycle phase %q has no pill", p)
+			continue
+		}
+		if !classes[class] {
+			t.Errorf("phase %q has pill class %q, which gvm.css does not style", p, class)
+		}
+		if !strings.Contains(gvmCSS, "."+class+"{") {
+			t.Errorf("gvm.css has no rule for %q", class)
+		}
+	}
+	for p := range dashboardPhaseLabel {
+		if !p.Valid() {
+			t.Errorf("a pill names phase %q, which lifecycle no longer declares", p)
+		}
+	}
+
+	// The colour agrees with what the CLI counts as a problem, and the phases
+	// that resolve on their own are the busy ones.
+	for phase, want := range map[lifecycle.Phase]string{
+		lifecycle.PhaseRunning:  "pill-ok",
+		lifecycle.PhaseStarting: "pill-busy",
+		lifecycle.PhaseStopped:  "pill-off",
+		lifecycle.PhaseFailed:   "pill-bad",
+		lifecycle.PhaseDegraded: "pill-bad",
+	} {
+		if class, _, _ := DashboardPill(phase); class != want {
+			t.Errorf("DashboardPill(%q) class = %q, want %q", phase, class, want)
+		}
+	}
+	if _, _, ok := DashboardPill(lifecycle.Phase("")); ok {
+		t.Error("an empty phase must draw no pill")
+	}
+}
+
 func TestDashboardStatusTextFallsBackSafely(t *testing.T) {
 	if got := DashboardStatusText(lifecycle.Rule("a-rule-that-does-not-exist")); got != dashboardFallback {
 		t.Errorf("DashboardStatusText(unknown) = %q, want the fallback", got)
