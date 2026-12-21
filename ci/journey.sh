@@ -29,6 +29,32 @@ inst=fx-1
 acct=gvm-fx-1
 install_dir=/srv/gvm/fx-1/install
 
+# On any failure, print what an operator would reach for first. `gvm start`
+# only reports that the systemd job failed; the reason is in the unit's
+# journal, and a CI log that stops at "ended failed" cannot be debugged.
+diagnose() {
+  local rc=$?
+  [ "$rc" -eq 0 ] && return 0
+  set +e
+  printf '\n=== DIAGNOSTICS (exit %s) ===\n' "$rc"
+  printf '\n--- systemctl status gvm@%s.service\n' "$inst"
+  systemctl status "gvm@$inst.service" --no-pager -l
+  printf '\n--- journal\n'
+  sudo journalctl -u "gvm@$inst.service" --no-pager -n 200 -o short-precise
+  printf '\n--- drop-in\n'
+  sudo cat "/etc/systemd/system/gvm@$inst.service.d/10-gvm.conf"
+  printf '\n--- instance spec\n'
+  sudo cat "/etc/gvm/instances/$inst.yaml"
+  printf '\n--- instance tree\n'
+  sudo ls -la "$install_dir" "/srv/gvm/$inst" "/run/gvm/$inst" "/var/log/gvm/$inst"
+  printf '\n--- console.log (tail)\n'
+  sudo tail -n 50 "/var/log/gvm/$inst/console.log"
+  printf '\n--- gvm status\n'
+  sudo gvm status "$inst"
+  return "$rc"
+}
+trap diagnose EXIT
+
 # ── 1. Build gvm and the fixture game (static, CGO-free) ─────────────────────
 say "build gvm and the fixture game"
 CGO_ENABLED=0 go build -o "$root/gvm" ./cmd/gvm
