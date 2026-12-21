@@ -79,6 +79,12 @@ say "place the fixture binary at $install_dir/fixture"
 sudo install -o "$acct" -g "$acct" -m 0755 "$root/fixture" "$install_dir/fixture"
 
 # ── 6. Start and wait for readiness ──────────────────────────────────────────
+# The runner image ships Postgres but does not start it. Bring it up first so
+# step 7 really does take a running database away from under a running game;
+# without this the survive-Postgres check is skipped on every run. Best effort:
+# an image without Postgres still runs the static dependency assertion.
+sudo systemctl start postgresql 2>/dev/null || echo "note: postgresql did not start; step 7 will skip the live check"
+
 say "gvm start $inst"
 sudo gvm start "$inst"
 
@@ -117,7 +123,9 @@ if systemctl is-active --quiet postgresql 2>/dev/null; then
   sudo systemctl stop postgresql
   sleep 2
   systemctl is-active --quiet "gvm@$inst.service" || fail "the game unit died when postgresql stopped"
-  echo "OK: gvm@$inst survived postgresql going down"
+  sudo gvm status "$inst" --json | jq -e '.ready == true' >/dev/null \
+    || fail "gvm status no longer reports $inst ready with postgresql down"
+  echo "OK: gvm@$inst survived postgresql going down, and gvm status still answers"
 fi
 
 # ── 8. Back up the running world, then read it back ──────────────────────────
@@ -129,11 +137,21 @@ echo "OK: backup written and verified"
 
 # ── 9. Stop, and assert the shutdown was clean ───────────────────────────────
 say "gvm stop $inst"
-stopout="$(sudo gvm stop "$inst" 2>&1)" || { printf '%s\n' "$stopout"; fail "gvm stop exited non-zero"; }
-printf '%s\n' "$stopout"
-if printf '%s\n' "$stopout" | grep -qi "degraded"; then
+# The verdict is read from the structured result on stdout, not grepped out of
+# the text: the audit line gvm logs to stderr for every stop carries
+# `"degraded":false`, so a grep for the word fails a perfectly clean stop.
+stopjson="$(sudo gvm stop "$inst" --json)" || fail "gvm stop exited non-zero"
+printf '%s\n' "$stopjson"
+if ! printf '%s\n' "$stopjson" | jq -e '.shutdown != null' >/dev/null; then
+  fail "gvm stop reported no shutdown outcome, so it cannot say whether the world was saved"
+fi
+if ! printf '%s\n' "$stopjson" | jq -e '.shutdown.degraded == false' >/dev/null; then
   fail "the stop was degraded (a SIGKILL was needed); the fixture should handle SIGINT"
 fi
-echo "OK: $inst stopped cleanly"
+rung="$(printf '%s\n' "$stopjson" | jq -r '.shutdown.rung')"
+if [ "$rung" != "signal" ]; then
+  fail "the stop ended on rung '$rung', not the manifest's declared SIGINT step"
+fi
+echo "OK: $inst stopped cleanly on its declared SIGINT step"
 
 say "JOURNEY OK"
