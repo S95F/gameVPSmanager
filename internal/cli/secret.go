@@ -274,7 +274,15 @@ func runSecretRotate(ctx context.Context, env *Env, args []string) error {
 
 	// Rule 11: gvm never rotates an adopted instance's credential — its value
 	// is the live server's own, imported by cutover, and players depend on it.
-	if src, ok, serr := store.Source(ref); serr == nil && ok && src == secrets.SourceAdopted {
+	// A provenance record that cannot be read or does not parse fails CLOSED: it
+	// cannot prove the value is not an adopted one, and a damaged sidecar must
+	// not be the way around the refusal below.
+	src, ok, serr := store.Source(ref)
+	if serr != nil {
+		return refused(fmt.Errorf("%s: its source record is unreadable, so gvm cannot tell "+
+			"whether this is an adopted credential and will not rotate it: %w", ref, serr))
+	}
+	if ok && src == secrets.SourceAdopted {
 		return refused(fmt.Errorf("%s was imported from the live server (source: adopted); "+
 			"gvm never rotates an adopted credential", ref))
 	}

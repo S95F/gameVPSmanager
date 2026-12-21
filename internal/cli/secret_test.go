@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -219,6 +220,32 @@ func TestSecretRotateRefusesAdopted(t *testing.T) {
 	}
 }
 
+// TestSecretRotateRefusesAnUnreadableSource: rule 11 hangs on the `.source`
+// sidecar, so a sidecar that does not parse must refuse the rotation rather
+// than let it through as "not adopted".
+func TestSecretRotateRefusesAnUnreadableSource(t *testing.T) {
+	h, store := secretHostFor(t)
+	ref := secrets.InstanceRef("pz1", "rcon_password")
+	if err := store.Write(ref, secrets.New("liveServerPass9")); err != nil {
+		t.Fatal(err)
+	}
+	p, err := store.Path(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p+".source", []byte("imagined\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	code, _, errb := runWith(t, h, "", "secret", "rotate", "pz1", "rcon_password")
+	if code != 5 {
+		t.Fatalf("rotating past a damaged source record exited %d, want 5:\n%s", code, errb)
+	}
+	if got := mustReadSecret(t, store, ref); !secrets.Equal(got, secrets.New("liveServerPass9")) {
+		t.Error("the value was rotated although its source record could not be read")
+	}
+}
+
 func TestSecretRotateRefusesHost(t *testing.T) {
 	h, _ := secretHostFor(t)
 	code, _, errb := runWith(t, h, "", "secret", "rotate", "--host", "curseforge")
@@ -241,6 +268,11 @@ func assertSecretAudit(t *testing.T, h *testHost, action audit.Action, name, pla
 			found = true
 			if _, leaked := r.Params["value"]; leaked {
 				t.Errorf("the %s record carries a value param", action)
+			}
+			// Every param the verb sends must be on the action's allowlist: a
+			// dropped one is a hole in the record and a slog.Error per command.
+			if dropped, ok := r.Params[audit.KeyUnallowlisted]; ok {
+				t.Errorf("the %s record dropped params %v; add them to its allowlist", action, dropped)
 			}
 		}
 	}

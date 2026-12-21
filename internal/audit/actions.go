@@ -156,7 +156,7 @@ var allowedParams = map[Action]Spec{
 		Required: []string{"scope", "name"},
 	},
 	SecretRotate: {
-		Params:   []string{"scope", "name", "key_id"},
+		Params:   []string{"scope", "name", "key_id", "source"},
 		Required: []string{"scope", "name"},
 	},
 	// secret.read records that a stored value was read back and shown to an
