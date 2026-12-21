@@ -150,12 +150,24 @@ func (s *pendingStore) Take(id string) (pendingLogin, bool) {
 
 // safeNext keeps the post-login redirect on this site: an absolute path,
 // never scheme-relative ("//evil.example") and never a full URL.
+//
+// A browser reads "\" as "/" and drops tabs and newlines before it resolves a
+// URL, so "/\evil.example" and "/<tab>/evil.example" leave the site exactly
+// as "//evil.example" does. Nothing this dashboard links to contains a
+// backslash or a control character, so a next that does is refused outright
+// rather than cleaned.
 func safeNext(next string) string {
+	const home = "/instances"
 	if len(next) < 1 || next[0] != '/' {
-		return "/instances"
+		return home
 	}
 	if len(next) > 1 && next[1] == '/' {
-		return "/instances"
+		return home
+	}
+	for i := 0; i < len(next); i++ {
+		if c := next[i]; c == '\\' || c < 0x20 || c == 0x7f {
+			return home
+		}
 	}
 	return next
 }

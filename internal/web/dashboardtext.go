@@ -60,3 +60,47 @@ func DashboardStatusText(r lifecycle.Rule) string {
 	}
 	return dashboardFallback
 }
+
+// dashboardPhaseLabel is the word or two on a status pill: the answer to "is
+// it up?" before anyone reads the sentence. Several phases share a label on
+// purpose — a moderator has no use for the difference between "declared" and
+// "absent", and every phase that needs a person says exactly that.
+// TestEveryPhaseHasAPill keeps it complete as the phase set grows.
+var dashboardPhaseLabel = map[lifecycle.Phase]string{
+	lifecycle.PhaseAbsent:              "Not set up",
+	lifecycle.PhaseDeclared:            "Not set up",
+	lifecycle.PhaseProvisioning:        "Setting up",
+	lifecycle.PhaseInstalling:          "Installing",
+	lifecycle.PhaseAwaitingManualFiles: "Needs attention",
+	lifecycle.PhaseStopped:             "Stopped",
+	lifecycle.PhaseStarting:            "Starting",
+	lifecycle.PhaseRunning:             "Running",
+	lifecycle.PhaseDegraded:            "Needs attention",
+	lifecycle.PhaseStopping:            "Stopping",
+	lifecycle.PhaseUpdating:            "Updating",
+	lifecycle.PhaseFailed:              "Needs attention",
+}
+
+// DashboardPill returns the pill for a phase: its CSS class and its label.
+// The colour follows the same severity `gvm list` and `gvm doctor` count by,
+// so the dashboard and the CLI never disagree about what is a problem; a
+// phase that will change on its own is "busy". ok is false for a phase this
+// build does not know (or none at all), and the caller draws the sentence
+// alone rather than guess a colour.
+func DashboardPill(p lifecycle.Phase) (class, label string, ok bool) {
+	label, ok = dashboardPhaseLabel[p]
+	if !ok {
+		return "", "", false
+	}
+	switch {
+	case p.Severity() == lifecycle.SevProblem:
+		class = "pill-bad"
+	case p.Severity() == lifecycle.SevOK:
+		class = "pill-ok"
+	case p.Transitional():
+		class = "pill-busy"
+	default:
+		class = "pill-off"
+	}
+	return class, label, true
+}

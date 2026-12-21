@@ -247,6 +247,11 @@ func (b *gvmdBackend) lifecycle(ctx context.Context, verb lifecycle.Verb, instan
 // consoleSend writes one line to the instance's console socket, as the web
 // tier's actor name.
 func (b *gvmdBackend) consoleSend(ctx context.Context, instanceName, line string) error {
+	// The name arrives from the web tier, which took it from a URL. PathsFor
+	// panics on one that is not legal, and a panic here is the daemon's.
+	if err := instance.ValidateName(instanceName); err != nil {
+		return fmt.Errorf("gvmd: console: %w", err)
+	}
 	paths := instance.PathsFor(instanceName)
 	client, err := socket.Dial(ctx, paths.ConsoleSock)
 	if err != nil {

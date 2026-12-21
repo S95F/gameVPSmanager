@@ -17,6 +17,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/S95F/gameVPSmanager/internal/webapi"
 )
@@ -125,7 +126,7 @@ func (m *Middleware) LoadSession(next http.Handler) http.Handler {
 
 // RequireAuth refuses anonymous requests on a browser route (web-dashboard-3).
 //
-//   - plain browser → 303 to /login?next=<original URL>
+//   - plain browser → 303 to /login?next=<where to land after signing in>
 //   - htmx request (HX-Request: true) → 401 plus HX-Redirect, because htmx
 //     would otherwise swap the login page into a fragment (§16.3)
 func RequireAuth(next http.Handler) http.Handler {
@@ -134,7 +135,7 @@ func RequireAuth(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		target := "/login?next=" + url.QueryEscape(r.URL.RequestURI())
+		target := "/login?next=" + url.QueryEscape(nextAfterLogin(r))
 		if r.Header.Get("HX-Request") == "true" {
 			w.Header().Set("HX-Redirect", target)
 			w.WriteHeader(http.StatusUnauthorized)
@@ -142,4 +143,27 @@ func RequireAuth(next http.Handler) http.Handler {
 		}
 		http.Redirect(w, r, target, http.StatusSeeOther)
 	})
+}
+
+// nextAfterLogin is where the browser should land once it has signed in.
+//
+// A GET comes back to the page it asked for. Anything else is a button press
+// whose session ran out, and a redirect cannot replay it: the browser would
+// GET a route that only answers POST and land on an error page. So it goes
+// back to the page the form was on, taken from the Referer — its path
+// only, never its host, so the answer always stays on this site — or to the
+// front page when there is none to go by.
+func nextAfterLogin(r *http.Request) string {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return r.URL.RequestURI()
+	}
+	ref, err := url.Parse(r.Header.Get("Referer"))
+	if err != nil || ref.Path == "" {
+		return "/"
+	}
+	back := ref.RequestURI()
+	if !strings.HasPrefix(back, "/") || strings.HasPrefix(back, "//") || strings.HasPrefix(back, "/login") {
+		return "/"
+	}
+	return back
 }

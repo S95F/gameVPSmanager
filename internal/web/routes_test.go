@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -68,7 +67,7 @@ func (stubInstances) GetInstance(_ context.Context, name string) (*InstanceDetai
 	if name == "pz-main" {
 		return &InstanceDetail{Name: "pz-main", Status: "running", Game: "projectzomboid"}, nil
 	}
-	return nil, errors.New("web: no such instance")
+	return nil, ErrInstanceNotFound
 }
 
 type recordingDispatcher struct {

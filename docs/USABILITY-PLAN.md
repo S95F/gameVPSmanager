@@ -402,7 +402,7 @@ Every phase's status section (✅/🟡/⏸️) was checked against the tree at t
 
 **Sentinel tests** (from [When the plan is done](#when-the-plan-is-done)): 6 of 10 exist and are green — `TestHintsResolve`, `TestEveryHelpPathExitsZero`, `TestAvailabilityMatchesBehaviour`, `TestDoctorFixesNameRealThings`, `TestJobUnitExitCodes`, `TestNoUfwEnableAdvice`. The other four belong to phases still pending (32, 37, 47–49).
 
-**Per-phase verdicts.** *Confirmed* means every statically checkable landed claim was found under the names the status section uses, and nothing in its Remaining list turned out to be already done. *Needs review* marks a status section whose text does not match the code. In every phase the landed code itself was found — each discrepancy below is plan text or shipped help text out of step with the code, not missing work.
+**Per-phase verdicts.** *Confirmed* means every statically checkable landed claim was found under the names the status section uses, and nothing in its Remaining list turned out to be already done. *Needs review* marks a status section whose text does not match the code. In every phase the landed code itself was found — each discrepancy below is plan text or shipped help text out of step with the code, not missing work. Rows marked *fixed 2026-10-18* were resolved in the follow-up pass after this audit (improvement review §7); the Verified cell and each phase's own callout record what changed, and what, if anything, is still open.
 
 | Ph | Plan status | Verified | Review notes |
 |---|---|---|---|
@@ -412,26 +412,26 @@ Every phase's status section (✅/🟡/⏸️) was checked against the tree at t
 | 23 | 🟡 partial | Confirmed | — |
 | 24 | 🟡 partial | Confirmed | — |
 | 25 | 🟡 partial | Confirmed | "needs the live-pz fixtures" is off — the `live-pz/rootfs` fixture exists; what is missing is a tracked `config.env` (gitignore item above). |
-| 26 | 🟡 partial | ⚠ Needs review | Item 1 is claimed landed, but `create`'s undeclared-var error still points at `gvm game validate` (`create.go:278`), not `gvm game show`, and the gap is not in Remaining. |
+| 26 | 🟡 partial | ✓ fixed 2026-10-18 | `create`'s undeclared-var error now points at `gvm game show` (`create.go:278`). |
 | 27 | 🟡 partial | Confirmed | — |
 | 28 | 🟡 partial | ⚠ Needs review | The ready-restart Note is claimed tested but has no test, and lacks the DoD's "since <timestamp>". `VerbUnitStop` is called new but already existed; the genuinely missing piece is the dead-runner branch in `Manager.execute`. |
-| 29 | 🟡 partial | Confirmed | `ValidateInstanceValue` has no production caller yet (expected until the `secret` surface lands); `\v` and `\f` are not banned. |
-| 30 | 🟡 partial | ⚠ Needs review | The EULA gate is item 5, not "part of item 4". Code names differ from the plan text (`accept_eula` vs `eula_accepted`, minecraft.net/eula vs aka.ms, `apply: rebuild` vs restart). No `mc.eula_accepted` validator, and it is not in Remaining. "no hook does [accept it]" is wrong: `mc.accept_eula` (`hook/mc.go:39`) writes `eula=true` without checking the var — unreachable only because hooks are not run yet. `internal/hook` is already linked (`cli/game.go:27`), not "for the first time". |
+| 29 | 🟡 partial | Confirmed | Item 1 (the `gvm secret set/list/show/rotate/show-path` surface) landed 2026-10-18: `ValidateInstanceValue` now has its production caller (`secret set`), and `\v`/`\f` are banned. Items 2–7 (the manifest `secrets:` block, passworded-by-default `create`, doctor INST-011/HOST-006..008) remain. |
+| 30 | 🟡 partial | ✓ safety fixed 2026-10-18 | `mc.accept_eula` (`hook/mc.go`) now refuses to write `eula=true` unless the manifest's `accept_eula` var is set, so no hook accepts the EULA for the operator (D-22). Plan-text nits remain: the gate is item 5 not "part of item 4", and the code var is `accept_eula`, not the plan's `eula_accepted`. |
 | 31 | 🟡 partial | ⚠ Needs review | Two items neither landed nor in Remaining: static `jobs.StepNames` (item 4 — it still calls `r.Steps(env)`), and install's progress plus `next: sudo gvm start <n>` (item 6). |
 | 32 | 🟡 partial | Confirmed | Caveat: the section cites Phase 27's argv-secret lint, which is still pending — no such lint exists yet. |
 | 33 | 🟡 partial | Confirmed | — |
-| 34 | 🟡 partial | ⚠ Needs review | Item 3's "`start` gets its own usage text" was not done and is not in Remaining. Related: the job verbs still advertise `--budget` (`cli/job.go:140`) which `consoleShutdown` silently discards — the same ignored-flag problem item 3 removed from start/stop/restart. |
+| 34 | 🟡 partial | ⚠ Needs review | `--budget` is now removed from the job verbs too (`cli/job.go`), matching the lifecycle verbs. Still open: item 3's "`start` gets its own usage text" was not done and is not in Remaining. |
 | 35 | 🟡 partial | Confirmed | — |
 | 36 | 🟡 partial | Confirmed | Phase 10 groundwork (snapshot fields on `backup.SnapshotResult`) exists but reaches no spec, index or CLI print yet. |
 | 37 | 🟡 partial | Confirmed | `audit.ConsoleSend`/`ContentSync` are declared but nothing emits them; `audit tail`/`search` are stubs. |
-| 38 | 🟡 partial | ⚠ Needs review | Remaining item 2 says the removed `--no-pre-archive` "stays refused" — the flag is neither removed nor refused: still bound (`restore.go:99`) and accepted when `--confirm <instance>` matches. Minor: the `restore` availability text does not mention `--to`. |
+| 38 | 🟡 partial | ✓ fixed 2026-10-18 | `--no-pre-archive` is now refused (`restore.go`) with a message that the pre-archive is mandatory: a restore always archives the current world as class `preserve` first. Minor still open: the `restore` availability text does not mention `--to`. |
 | 39 | 🟡 partial | Confirmed | — |
 | 40 | 🟡 partial | Confirmed | — |
 | 41 | 🟡 partial | Confirmed | Overstatement: "every control character" is C0 plus DEL; C1 (U+0080–U+009F) is not refused. |
-| 42 | 🟡 partial | ⚠ Needs review | The shipped `gvm help proton` topic describes pending item 2 as done: it says satisfactory/ark-se "run native", but both manifests are still `kind: proton` and no `*-proton.yaml` exists — the topic contradicts its own ARK line. Its `proton_path`/ProtectHome warning claim has no code behind it. |
+| 42 | 🟡 partial | ✓ fixed 2026-10-18 | The `gvm help proton` topic now says `satisfactory`/`ark-se` run under Proton (both are `kind: proton`; no `*-proton.yaml` ships), lists Satisfactory among the Proton titles, and no longer claims a `gvm create` ProtectHome warning that has no code (the real check is the spawn preflight, exit 78). |
 | 43 | 🟡 partial | ⚠ Needs review | The DoD line is not "covered": no title is stored, and the refusal is generic (points at `content why`) rather than naming the offending item. |
 | 44 | ⏸️ not started | Confirmed | Nothing landed; no stray half-implementation. |
-| 45 | 🟡 partial | ⚠ Needs review | `curseforge.DropBoxDir` exists but is not consumed — `curseforge.New` has no callers — and `docs/curseforge-blocked-mods.md:26,46` still names `/etc/gvm/curseforge/dropbox/`. The agreement test only pins the literal. |
+| 45 | 🟡 partial | ✓ doc fixed 2026-10-18 | `docs/curseforge-blocked-mods.md` now names the real drop-box path `/var/lib/gvm/downloads/mods` (matching `curseforge.DropBoxDir`). Still open: `DropBoxDir` has no consumer yet — `curseforge.New` has no callers. |
 | 46 | 🟡 partial | Confirmed | — |
 | 47 | 🟡 partial | Confirmed | — |
 | 48 | 🟡 partial | Confirmed | — |
@@ -1191,7 +1191,7 @@ The pure, cross-platform pieces are in; the rest reads the live host and needs t
 
 ### 🟡 Partial — `game show`, the template handling (items 1, 2) and a quickstart topic (item 6-partial) landed 2026-10-15; the `next:` machinery and the sizing warnings remain
 
-> ⚠ Review 2026-10-17: item 1 is not fully landed — `create`'s undeclared-var error still points at `gvm game validate` (`create.go:278`), not `gvm game show`. See [Status review](#status-review--2026-10-17-verified-against-the-code).
+> ✓ Resolved 2026-10-18: `create`'s undeclared-var error now points at `gvm game show` (`create.go:278`). See [Status review](#status-review--2026-10-17-verified-against-the-code).
 
 The offline, choose-a-game half is in. `make check` is green on Windows (fmt + vet + `go test ./... -race`) and the module cross-compiles clean for `linux/amd64`.
 
@@ -1499,22 +1499,26 @@ This phase ships in the same release as Phase 30 (U3). A password gvm stores mus
 - **Rule 4:** nothing restarts automatically, and `--restart` uses the ladder.
 - **Rule 11:** gvm never generates or rotates an adopted instance's secrets. Its values arrive only through cutover's import (Phase 50), after discovery has stayed read-only.
 
-### 🟡 Partial — the rule-10 validation and a secrets help topic landed 2026-10-15; the secret command surface remains
+### 🟡 Partial — the rule-10 validation and help topic (2026-10-15) and the `gvm secret` command surface (2026-10-18) landed; the manifest `secrets:` block and doctor checks remain
 
-The pure rule-10 core and the operator-facing explanation are in. `make check` is green on Windows (fmt + vet + `go test ./... -race`) and the module cross-compiles clean for `linux/amd64`.
+The pure rule-10 core, the operator-facing explanation and item 1's command surface are in. `make check` is green on Windows (fmt + vet + `go test ./...`) and the module cross-compiles clean for `linux/amd64`.
 
 **Landed, with tests:**
-- **Rule-10 instance-secret validation.** `secrets.ValidateInstanceValue` is `ValidateValue` plus the ban on characters a secret cannot carry into a game's argv or config files — a quote, backslash, dollar sign, backtick, semicolon, equals sign or whitespace — reporting the offending byte's OFFSET and its reason (`ErrBannedChar`), never the byte and never the value. Host-scope secrets keep only the file-format rules, so a CurseForge `$2a$10$…` key passes as a host secret and is refused as an instance one — the separation item 1 calls for. `TestValidateInstanceValueBansGameHostileChars`, `TestHostSecretsKeepOnlyFileRules`.
-- **`gvm help secrets`** explains instance vs host secrets, the character rule, that a value never comes from argv, and that setting secrets from the CLI lands in a later release.
+- **Rule-10 instance-secret validation.** `secrets.ValidateInstanceValue` is `ValidateValue` plus the ban on characters a secret cannot carry into a game's argv or config files — a quote, backslash, dollar sign, backtick, semicolon, equals sign or whitespace, now including `\v` and `\f` — reporting the offending byte's OFFSET and its reason (`ErrBannedChar`), never the byte and never the value. Host-scope secrets keep only the file-format rules, so a CurseForge `$2a$10$…` key passes as a host secret and is refused as an instance one — the separation item 1 calls for. `TestValidateInstanceValueBansGameHostileChars`, `TestHostSecretsKeepOnlyFileRules`.
+- **`gvm help secrets`** explains instance vs host secrets, the character rule, and that a value never comes from argv.
+- **Item 1 — the `gvm secret set|list|show|rotate|show-path` surface** (2026-10-18). In-process as root (RouteHostOp, never admin.sock), through `secrets.Store`:
+  - `set [--host] [--generate] [--length N] [--from-file F] <inst> <name>` — the value comes from a no-echo TTY prompt, a pipe, `--from-file` or `--generate` (base62 `GeneratePassword`), never argv (U9). Instance values are refused for a rule-10 character (exit 5, nothing written) via `ValidateInstanceValue` — its first production caller; host values keep only `ValidateValue`. `ValidateInstanceValue` now also bans `\v`/`\f`.
+  - Each write records a `<name>.source` sidecar (`generated`/`operator`/`adopted`), audits `secret.write` with scope/name/source (never the value), and prints length + fingerprint + the restart-effect line.
+  - `list [--host] <inst>` shows name, length, fingerprint and source (`secrets.Fingerprint` is a one-way 12-hex label computed without `Reveal`). `show-path` prints the file. `show <inst> <name>` reveals one value to root at an interactive terminal only (refuses a pipe/file, exit 5) and audits `secret.read`. `rotate` generates a fresh password, refuses an `adopted` secret (rule 11) and a host scope, and honours `--restart` through the ladder.
+  - `secret` flips from NotInBuild to Works in the registry; README, the availability test, the audit allowlist (`secret.read`) and `docs/cli-reference.md` are updated to match. Tests in `internal/cli/secret_test.go`, `internal/secrets/{source,fingerprint}_test.go`.
 
-**Remaining (a dedicated session should take these — the L-effort body):**
-- **Item 1 — the `gvm secret set|list|show-path|rotate|show` surface** through `secrets.Store`, in-process as root, with the no-echo TTY prompt, `--from-file`/`--generate`/stdin value sources, the `.source` sidecar, length+fingerprint output and the `secret.write`/`secret.read` audit. This flips `secret` from NotInBuild to built, which cascades into verification (Phase 32).
-- **Item 2 — the declarative `secrets:` block** in manifests, plus the revision bumps across the 16 shipped games.
-- **Items 3–6 — passworded-by-default `create`, the join-password print, `secret show` read-back.**
+**Remaining (the rest of the L-effort body; each its own phase-29 follow-up):**
+- **Item 2 — the declarative `secrets:` block** in manifests, plus the revision bumps across the 16 shipped games. `secret show`'s player-facing-only default and `--admin-secrets` depend on this (today any named secret is shown to root at a terminal).
+- **Items 3–6 — passworded-by-default `create`/`apply` generation, the join-password print, and the credential preflight passing over `games.FS`.** These reach into `create`/`apply`; left for their own phase to respect the §1 WIP limit.
 - **Item 7 — doctor INST-011 (credentials) and HOST-006..008** in their own check file (HOST-006/007 Skip pre-dashboard, HOST-008 runs now).
-- **Item 8 (rest) — the misleading-text fixes** at the four cited call sites.
+- **Item 8 (rest) — the misleading-text fixes** at `create.go:511`, `preflight.go:242`, `validate_instance.go:383`, `minecraft-paper.yaml:19-21`.
 
-**Effort for this task:** the rule-10 validation and the help topic implemented by Claude (Opus 4.8) on 2026-10-15, in the same session as Phases 20–28. The secret command surface, the manifest `secrets:` blocks and the doctor checks are their own body of work.
+**Effort for this task:** the rule-10 validation and help topic by Claude (Opus 4.8) on 2026-10-15; the command surface by Claude (Opus 4.8) on 2026-10-18. The manifest `secrets:` blocks, the `create`/`apply` generation and the doctor checks are their own bodies of work.
 
 ---
 
@@ -1586,7 +1590,7 @@ The pure rule-10 core and the operator-facing explanation are in. `make check` i
 
 ### 🟡 Partial — the EULA gate landed 2026-10-15; the config-file rendering and hook linkage remain
 
-> ⚠ Review 2026-10-17: the gate is item 5 (not 4); code names differ from the plan text; no `mc.eula_accepted` validator; `mc.accept_eula` (`hook/mc.go:39`) would write `eula=true` unchecked once hooks run; `internal/hook` is already linked. See [Status review](#status-review--2026-10-17-verified-against-the-code).
+> ✓ Resolved 2026-10-18 (safety): `mc.accept_eula` (`hook/mc.go`) now refuses to write `eula=true` unless the manifest's `accept_eula` var is set, so no hook accepts the EULA for the operator (D-22). Plan-text nits remain: the gate is item 5 (not 4) and the code var is `accept_eula`, not `eula_accepted`. See [Status review](#status-review--2026-10-17-verified-against-the-code).
 
 The one bounded, cross-platform piece is in. `make check` is green on Windows (fmt + vet + `go test ./... -race`) and the module cross-compiles clean for `linux/amd64`.
 
@@ -2025,7 +2029,7 @@ The one piece that needs no `/proc`, no `ufw` and no manifest data is in. `make 
 
 ### 🟡 Partial — `--budget` removal (item 3) landed 2026-10-16; the start progress UI, failure diagnosis, `gvm up`, the quickstart finalisation and the VM golden-journey CI remain
 
-> ⚠ Review 2026-10-17: item 3's "`start` gets its own usage text" was not done (one shared block remains), and the job verbs still advertise a silently-discarded `--budget` (`cli/job.go:140`). See [Status review](#status-review--2026-10-17-verified-against-the-code).
+> ⚠ Review 2026-10-17 (partly resolved 2026-10-18): `--budget` is now removed from the job verbs too (`cli/job.go`). Still open: item 3's "`start` gets its own usage text" was not done (one shared block remains). See [Status review](#status-review--2026-10-17-verified-against-the-code).
 
 The one item that needs no install engine, no live VM and no `status.json` stream is in. fmt and vet are clean, the full suite passes under `go test ./... -race` (CGO on), and the module cross-compiles clean for `linux/amd64`.
 
@@ -2454,7 +2458,7 @@ The two pieces that need no job runner, no D-Bus timer read and no running game 
 
 ### 🟡 Partial — the safe extract-to-directory (item 1, `restore --to`) landed 2026-10-17; the restore-onto-a-world runner, destroy's auto-archive and content-free rebuild remain
 
-> ⚠ Review 2026-10-17: Remaining item 2's premise is wrong — `--no-pre-archive` was not removed and is accepted with `--confirm` (`restore.go:99`); the `restore` availability text also predates `--to`. See [Status review](#status-review--2026-10-17-verified-against-the-code).
+> ✓ Resolved 2026-10-18: `--no-pre-archive` is now refused (`restore.go`); a restore always pre-archives the current world. Minor still open: the `restore` availability text does not mention `--to`. See [Status review](#status-review--2026-10-17-verified-against-the-code).
 
 The one piece that touches no live world — so it needs no ladder, no job engine and no running game — is in. fmt and vet are clean, the full suite passes under `go test ./... -race` (CGO on), and the module cross-compiles clean for `linux/amd64`.
 
@@ -2864,7 +2868,7 @@ Every manifest change below gets a revision bump. It is confirmed by `sudo gvm g
 
 ### 🟡 Partial — the Proton guidance (item 9's cross-platform half) landed 2026-10-17; the 15 scratch boots, the manifest fixes, the Xvfb wrapper and the secrets-off-argv work remain
 
-> ⚠ Review 2026-10-17: the shipped `gvm help proton` topic describes pending item 2 as done (satisfactory/ark-se are still `kind: proton`, no `*-proton.yaml` exists) and contradicts its own ARK line; its `proton_path`/ProtectHome warning has no code behind it. See [Status review](#status-review--2026-10-17-verified-against-the-code).
+> ✓ Resolved 2026-10-18: the `gvm help proton` topic now says `satisfactory`/`ark-se` run under Proton, lists Satisfactory among the Proton titles, and drops the `gvm create` ProtectHome-warning claim that had no code. See [Status review](#status-review--2026-10-17-verified-against-the-code).
 
 This phase is verified by `gvm game try <id> --scratch` on Debian 12 and Ubuntu 24.04 — 15 real boots on two distributions, plus a Linux Xvfb wrapper — and the plan is explicit that "labelling a game is not fixing it": a manifest change counts only once a scratch boot proves it. None of that can be done, or honestly claimed, without a VM, so what landed here is the one piece that needs no boot: the Proton guidance. fmt and vet are clean, the full suite passes under `go test ./... -race` (CGO on), and the module cross-compiles clean for `linux/amd64`.
 
@@ -3117,7 +3121,7 @@ The pieces this phase builds on did land earlier: the id validation and comment-
 
 ### 🟡 Partial — the one exported drop-box constant (item 2's core) landed 2026-10-17; the Modrinth/CurseForge wiring, resolve-blocked, dependencies and the engine flips remain
 
-> ⚠ Review 2026-10-17: `curseforge.DropBoxDir` has no consumer (`curseforge.New` has no callers) and `docs/curseforge-blocked-mods.md:26,46` still names `/etc/gvm/curseforge/dropbox/`; the agreement test pins only the literal. See [Status review](#status-review--2026-10-17-verified-against-the-code).
+> ⚠ Review 2026-10-17 (doc fixed 2026-10-18): `docs/curseforge-blocked-mods.md` now names the real path `/var/lib/gvm/downloads/mods`. Still open: `curseforge.DropBoxDir` has no consumer — `curseforge.New` has no callers. See [Status review](#status-review--2026-10-17-verified-against-the-code).
 
 This phase depends on Phase 44's content job engine (not built) and its definition of done is end-to-end against running Minecraft servers, so most of it is runtime. The one piece that is pure and needs neither — the shared drop-box path — is in. fmt and vet are clean, the full suite passes under `go test ./... -race` (CGO on), and the module cross-compiles clean for `linux/amd64`.
 
@@ -3459,6 +3463,12 @@ and the module cross-compiles for `linux/{amd64,arm64}` with `CGO_ENABLED=0`.
 **Remaining:**
 - **Item 8's VM kill test** (`systemctl stop gvmd gvm-web postgresql`; the game's pid and starttime unchanged; `sudo gvm restart pz1` works; the site shows the generic 503) — it needs the fresh-Debian VM runner Phase 24 item 6 describes, and lands with it.
 - **Minor**: the console refusal list extends to each manifest's own ladder words; `edge plan`'s port-admittance check wires to Phase 40's firewall reader when that lands.
+
+**Landed 2026-12-16 — a usability pass over the v0 pages, with tests** (found by walking the real handlers in a browser on `tools/devpreview`):
+- **Item 5's phase pill and disabled buttons.** `InstanceSummary`/`InstanceDetail` now carry the lifecycle phase; the list and detail pages draw a labelled pill coloured by `Phase.Severity()` and `Transitional()` (`DashboardPill`, `TestEveryPhaseHasAPill`), list the servers that need attention first, and re-fetch themselves through `/static/live.js` — every 3 s while a phase is in flight or a button was just pressed, every 15 s otherwise, paused while the tab is hidden. This is a poll of the page's own HTML, **not** the SSE progress item 5 describes; that stays open. A role that may not start, stop, restart or type gets the buttons greyed out with the reason and no send box, rather than live controls that answered a bare 403 (`TestViewerSeesDisabledButtonsWithTheReason`, `TestViewerConsoleHasNoSendBox`).
+- **Six defects in what v0 shipped.** The console page never rendered its flash, so a refused `quit` surfaced on whichever page was opened next (`TestConsolePageShowsItsFlash`). A button pressed on an expired session redirected to login with the POST-only URL as `?next=` and landed on 405; it now returns to the page the form was on with a "nothing was changed" note (`TestRequireAuthSendsAButtonPressBackToItsPage`, `TestExpiredSessionButtonPressReturnsToItsPage`). The single 503 template's inline `<style>` was blocked by the dashboard's own CSP; it links `/static/gvm.css`, which is now registered outside the session middleware so it answers while the store is down, and it speaks to the moderator before the operator (`TestDegradedPageGetsItsStylesheet`). 403 and 404 are pages with the nav, a way back and the request id, including a catch-all for unknown addresses (`TestRefusalsAndMissingPagesAreNavigable`). The console pane says when its feed has dropped or ended instead of freezing silently. Asset URLs carry a content hash, so an upgrade is not drawn with the previous hour's cached stylesheet (`TestPagesLinkVersionedAssets`).
+- **A bug sweep over the above, same day.** Only a definite "no such instance" is a 404 now (`web.ErrInstanceNotFound`): any other failed read — gvmd erroring or timing out — used to be answered "Server not found", which is false and also ended the page's own refresh, and the "a backend is down" test matched on the error's words, so an unknown server called `restore-test` got the datastore-down page (`TestOnlyAMissingServerIsNotFound`, `TestViewErrClassifiesByCodeNotText`; the API's status route follows the same rule). `safeNext` refuses a backslash or control character: a browser reads `/\evil.example` and `/<tab>/evil.example` as `//evil.example`, so the post-login redirect could leave the site (`TestNextIsKeptOnSite`; this predates the pass). The live refresh compares against the server's previous answer rather than the live DOM, and swaps even while the focus is inside the region, restoring it — holding the swap back froze the status in a tab where a link had been ctrl-clicked. The catch-all 404 answers every method, not GET alone (`TestUnknownAddressIs404ForEveryMethod`). An independent read of the diff then found one more that predates the pass and matters most: the `{name}` in a URL reached the backends unchecked, `instance.PathsFor` panics on a name that is not legal, and gvmd recovers nothing — so `POST /i/A/console` from any operator took the root daemon down (and `GET /stream/i/Bad_Name/console` panicked in gvm-web for any signed-in user). The name is now checked at the routes (`instanceNamed`, both muxes), in gvmd's `requireInstance`, and in the two functions that derive the path (`TestIllegalInstanceNameNeverReachesABackend`, `TestIllegalInstanceNameNeverReachesTheBackend`, `TestGvmdConsoleSendRefusesAnIllegalName`, `TestConsoleStreamRefusesAnIllegalName`). gvmd still has no `recover` around a verb; that is left as a decision, not made here. Smaller: the console's "stopped" state no longer silences a real connection loss; live polls no longer overlap, and one that never answers is given up on after 20 s; only a URL carrying the build's version is cached for good, so the datastore-down page's bare stylesheet link cannot be an hour stale (`TestOnlyAVersionedAssetIsCachedForGood`).
+- **Known cost, not addressed:** each visible list or detail tab now writes a line to Caddy's access log every 3–15 s, and that log is the only place a page's "Reference: req_…" can be looked up. At `roll_size 10MiB` × `roll_keep 5`, and an unmeasured estimate of about 1 KB a line, a tab left open and visible all day would fill that in roughly a week where it used to last months.
 
 **Effort for this task:** item 2 by Claude (Opus 4.8) on 2026-10-17; everything else by Claude (Fable 5) later the same day, in the session that landed Phase 47 — the runtime core first, then invites/enrolment, the console and the edge commands as a second pass.
 

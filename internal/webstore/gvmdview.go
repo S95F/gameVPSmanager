@@ -30,6 +30,7 @@ func (q Instances) ListInstances(ctx context.Context) ([]web.InstanceSummary, er
 			Name:   st.Name,
 			Game:   st.Game,
 			Status: web.DashboardStatusText(st.Rule),
+			Phase:  st.Phase,
 		})
 	}
 	return out, nil
@@ -42,25 +43,28 @@ func (q Instances) GetInstance(ctx context.Context, name string) (*web.InstanceD
 		return nil, viewErr(err)
 	}
 	if len(sts) == 0 {
-		return nil, fmt.Errorf("webstore: no instance %q", name)
+		return nil, fmt.Errorf("%w: %q", web.ErrInstanceNotFound, name)
 	}
 	st := sts[0]
 	return &web.InstanceDetail{
 		Name:   st.Name,
 		Game:   st.Game,
 		Status: web.DashboardStatusText(st.Rule),
+		Phase:  st.Phase,
 	}, nil
 }
 
-// viewErr maps gateway failures onto the error web's handlers read as "serve
-// the degraded page"; a not_found refusal stays an ordinary error (→ 404).
+// viewErr maps gateway failures onto the errors web's handlers go by: gvmd
+// not answering is "serve the degraded page", a not_found refusal is the one
+// case that is a 404, and anything else stays an ordinary error — the status
+// could not be read, which is not the same as the server not existing.
 func viewErr(err error) error {
 	var remote *gvmd.RemoteError
 	switch {
 	case errors.Is(err, gvmd.ErrGatewayDown):
 		return fmt.Errorf("%w: %v", web.ErrControlUnavailable, err)
 	case errors.As(err, &remote) && remote.Code == gvmd.CodeNotFound:
-		return err
+		return fmt.Errorf("%w: %v", web.ErrInstanceNotFound, err)
 	case errors.As(err, &remote) && remote.Code == gvmd.CodeDegraded:
 		return fmt.Errorf("%w: %v", web.ErrControlUnavailable, err)
 	default:

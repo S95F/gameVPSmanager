@@ -70,21 +70,30 @@ The 503 page says:
 ```
 gvm dashboard unavailable — the datastore is down.
 
-Your game servers are NOT affected. They are supervised by systemd and do not
-depend on this database.
+Your game servers are NOT affected. They run independently of the dashboard.
 
+If you do not run this host, there is nothing you need to do: let the server
+operator know the dashboard is down, and carry on playing.
+
+If you do run it, start with Postgres:
   systemctl status postgresql
   journalctl -u postgresql -n 50
-  df -h /var/lib/postgresql        # an unrotated WAL filling the disk is the usual cause
+  df -h /var/lib/postgresql
 
 Everything the dashboard does is available on the host over SSH:
   sudo gvm status
   sudo gvm doctor
 ```
 
+An unrotated WAL filling the disk is the usual cause, which is what the `df`
+line is for.
+
 (The page carries generic commands only — never an example instance name, so
-it cannot read as a lie on a box with different servers. A test holds it to
-that.)
+it cannot read as a lie on a box with different servers. It speaks first to
+the moderator who has no shell, then to the operator. Tests hold it to both,
+and to carrying no inline style: the dashboard's own content-security policy
+blocks one, so the page links the shared stylesheet, which is served even
+while the datastore is down.)
 
 ---
 

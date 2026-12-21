@@ -20,8 +20,8 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: '1.26'
           cache: true
@@ -48,10 +48,34 @@ jobs:
           GOOS=linux GOARCH=amd64 go build -o /dev/null ./cmd/...
           GOOS=linux GOARCH=arm64 go build -o /dev/null ./cmd/...
 
+  analysis:
+    # Supply-chain and static analysis. Linux-only: these tools need to run on
+    # just one OS, and the deploy target is Linux. govulncheck fails only on
+    # vulnerabilities on a reachable code path; the standard-library findings it
+    # would otherwise raise are cleared by the runner's latest 1.26.x toolchain.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: '1.26'
+          cache: true
+
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+          "$(go env GOPATH)/bin/govulncheck" ./...
+
+      - name: staticcheck
+        # Config lives in staticcheck.conf at the repo root.
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+          "$(go env GOPATH)/bin/staticcheck" ./...
+
   shellcheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: shellcheck the vendored bash suite
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
@@ -64,8 +88,8 @@ jobs:
     # Phase 17 hardening gates. Run on Linux only (bash + file paths).
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: '1.26'
           cache: true
@@ -76,34 +100,22 @@ jobs:
       - name: golden-units
         run: bash ci/golden-units.sh
 
-      - name: no-shell-in-gvm
-        # gvm must never spawn a shell. Grep for exec.Command calls that could
-        # launch sh/bash/python directly.
-        run: |
-          if grep -r 'exec\.Command.*"\(sh\|bash\|python\|/bin/sh\)"' internal/ cmd/ 2>/dev/null | grep -v '_test\.go'; then
-            echo "FAIL: shell invocation found in non-test code"
-            exit 1
-          fi
-          echo "OK: no shell invocations found"
-
-      - name: no-kill-9-in-gvm
-        # gvm must never SIGKILL a game server (corrupts worlds).
-        run: |
-          if grep -r 'syscall\.SIGKILL\|kill.*-9\|Signal(9)' internal/ cmd/ 2>/dev/null | grep -v '_test\.go' | grep -v 'adopt\|rollback'; then
-            echo "FAIL: SIGKILL found in non-test, non-rollback code"
-            exit 1
-          fi
-          echo "OK: no SIGKILL in game-facing code"
-
-      - name: no-unauthenticated-api
-        # /api/v1 routes must require auth. Verify no handler is registered
-        # without going through the auth middleware.
-        run: |
-          if grep -r 'http\.HandleFunc.*api/v1\|mux\.HandleFunc.*api/v1' internal/web/ 2>/dev/null; then
-            echo "FAIL: bare /api/v1 route found (must go through auth middleware)"
-            exit 1
-          fi
-          echo "OK: no bare /api/v1 routes"
+      # no-shell-in-gvm, no-kill-9-in-gvm and no-unauthenticated-api used to be
+      # line-oriented greps here. They are now AST/route-table tests that run
+      # in the `check` job's `go test ./...`, because the greps could each be
+      # bypassed without anyone noticing:
+      #   - no-shell:    internal/platform.TestNoShellSpawnedAnywhere resolves the
+      #                  program argument of every os/exec spawn (the greps saw
+      #                  only a literal shell on the same line as exec.Command,
+      #                  and every real call site passes a variable).
+      #   - no-kill-9:   internal/platform.TestNoSigkillOutsideTheLadder flags
+      #                  SIGKILL and a raw signal-9 by enclosing FUNCTION, not by
+      #                  a path substring (the grep blessed all of adopt/ and
+      #                  rollback/ and missed unix.SIGKILL / Kill(pid, 9)).
+      #   - no-auth-api: internal/web.TestAPIIgnoresCookies +
+      #                  TestBrowserRoutesRequireSession walk the actual route
+      #                  tables and hit every route, which the HandleFunc grep
+      #                  could not see through the registration loop.
 
       - name: dashboard-linked-whole
         # Phase 48 linked the web tier; what must now hold is that it came in
@@ -129,7 +141,7 @@ jobs:
     env:
       CADDY_VERSION: "2.11.1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: download pinned caddy
         run: |
@@ -158,6 +170,33 @@ jobs:
           ./caddy version
           CF_API_TOKEN="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" \
             ./caddy validate --config internal/caddyconf/testdata/acme-dns.golden --adapter caddyfile
+
+  smoke:
+    # A rendered-page smoke test of the dashboard — login, instance list and the
+    # live console — at a desktop and a phone viewport, via Playwright against
+    # tools/devpreview (the web tier on in-memory stubs: no Postgres, no gvmd).
+    # The mobile/tablet layout had no rendered-page test; this is it. Playwright
+    # starts and stops devpreview itself (see ci/smoke/playwright.config.ts).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: '1.26'
+          cache: true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '20'
+
+      - name: install smoke-test deps
+        working-directory: ci/smoke
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+
+      - name: playwright smoke test
+        working-directory: ci/smoke
+        run: npx playwright test
 
   journey:
     # The end-to-end lifecycle test on a real systemd host (ci/journey.sh):

@@ -152,23 +152,32 @@ func ServeDegraded(w http.ResponseWriter, r *http.Request) {
 
 // degraded503HTML is the browser body of the single 503 template. Generic
 // commands only — asserted by TestDegradedPageNamesNoInstance.
+//
+// It carries no inline <style>: the dashboard's own CSP (style-src 'self')
+// blocks one, which left this page unstyled. It links the stylesheet
+// internal/web serves at /static/gvm.css instead — a route that is registered
+// outside the session middleware precisely so it still answers while the
+// datastore is down. TestDegradedPageHasNoInlineStyle holds it to that.
+//
+// Most people who meet this page have no shell on the host, so it speaks to
+// them first; the commands follow, for the one person who does.
 const degraded503HTML = `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>gvm dashboard — datastore down</title>
-<style>
-body{font-family:monospace;max-width:72ch;margin:2rem auto;padding:0 1rem;background:#1a1a1a;color:#e0e0e0}
-h1{color:#f08080}pre{background:#111;padding:1rem;border-radius:4px;overflow-x:auto}
-</style>
+<link rel="stylesheet" href="/static/gvm.css">
 </head>
-<body>
+<body class="degraded">
+<main>
 <h1>gvm dashboard unavailable &#8212; the datastore is down.</h1>
 <p>Your game servers are <strong>NOT</strong> affected. They run independently of the dashboard.</p>
-<p>To investigate the Postgres issue:</p>
+<p>If you do not run this host, there is nothing you need to do: let the server operator know the dashboard is down, and carry on playing.</p>
+<p>If you do run it, start with Postgres:</p>
 <pre>  systemctl status postgresql
   journalctl -u postgresql -n 50
   df -h /var/lib/postgresql</pre>
 <p>Everything the dashboard does is available on the host over SSH:</p>
 <pre>  sudo gvm status
   sudo gvm doctor</pre>
+</main>
 </body>
 </html>`

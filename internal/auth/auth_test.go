@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -100,6 +101,44 @@ func TestRequireAuthRedirectsWithNext(t *testing.T) {
 	loc := rec.Header().Get("Location")
 	if !strings.HasPrefix(loc, "/login?next=") || !strings.Contains(loc, "pz-main") {
 		t.Errorf("Location = %q, want /login?next= carrying the original URL", loc)
+	}
+}
+
+// TestRequireAuthSendsAButtonPressBackToItsPage: a POST whose session ran out
+// cannot be replayed by a redirect. Carrying its own URL as ?next= landed the
+// freshly signed-in browser on a route that only answers POST — "Method Not
+// Allowed". It goes back to the page the form was on, by path only.
+func TestRequireAuthSendsAButtonPressBackToItsPage(t *testing.T) {
+	cases := []struct {
+		name, referer, want string
+	}{
+		{"the page the button was on", "https://dash.example.com/i/pz-main", "/i/pz-main"},
+		{"its query survives", "https://dash.example.com/i/pz-main/console?tail=50", "/i/pz-main/console?tail=50"},
+		{"another host contributes only a path", "https://evil.example/i/pz-main", "/i/pz-main"},
+		{"no referer", "", "/"},
+		{"a referer with no path", "https://dash.example.com", "/"},
+		{"never back to the login page", "https://dash.example.com/login/totp", "/"},
+		{"never scheme-relative", "https://dash.example.com//evil.example/x", "/"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest("POST", "/i/pz-main/restart", nil)
+			if tc.referer != "" {
+				req.Header.Set("Referer", tc.referer)
+			}
+			RequireAuth(echoSession()).ServeHTTP(rec, req)
+			if rec.Code != http.StatusSeeOther {
+				t.Fatalf("status = %d, want 303", rec.Code)
+			}
+			loc, err := url.Parse(rec.Header().Get("Location"))
+			if err != nil || loc.Path != "/login" {
+				t.Fatalf("Location = %q, want the login page", rec.Header().Get("Location"))
+			}
+			if got := loc.Query().Get("next"); got != tc.want {
+				t.Errorf("next = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
