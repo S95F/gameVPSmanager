@@ -3,7 +3,7 @@ module github.com/S95F/gameVPSmanager
 go 1.26.0
 
 require (
-	github.com/coreos/go-systemd/v22 v22.7.0
+	github.com/coreos/go-systemd/v22 v22.8.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/klauspost/pgzip v1.3.1
 	github.com/pressly/goose/v3 v3.30.2
