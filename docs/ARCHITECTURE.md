@@ -815,6 +815,15 @@ user  gvm-fetch  content downloads. In NO group that can reach admin.sock. No DB
 
 **Instance users are members of no shared group at all.** `gvm doctor` asserts `getgrouplist(gvm-<n>) == {gvm-<n>}` for every instance, and that no instance user is in `gvm`, `gvm-console`, `gvm-content` or `caddy`.
 
+**So the runner cannot open its own definition, and is handed it instead.** `gvm run` is `User=gvm-<n>`, and `/etc/gvm` is `0750 root:gvm` (§5): the instance YAML and the pinned manifest are both unreadable to it. Neither rule is loosened. The generated drop-in carries two unconditional lines —
+
+```ini
+LoadCredential=gvm.instance.yaml:/etc/gvm/instances/<n>.yaml
+LoadCredential=gvm.manifest.lock.yaml:/etc/gvm/instances/<n>.d/manifest.lock.yaml
+```
+
+— so systemd reads both files as root before it drops privileges and the runner reads a private, read-only copy from `$CREDENTIALS_DIRECTORY`, exactly the way a secret reaches it (§14, D-02). The ids contain a `.`, which no secret id may, so they cannot collide with a credential a manifest declares. Outside the unit (a root shell, a test) there is no credential and the files are read by path. The copy is taken at each start, so a spec edited while the server runs takes effect at the next start, as it always did. This gap was invisible to every test that ran against a fake host and was found by the first start on a real one (`ci/journey.sh`).
+
 ### 6.5 The runtime directory prepare step
 
 D-09 needs `gvm-web` to traverse `/run/gvm/<name>/`, which `RuntimeDirectory=gvm/%i` alone cannot express:
@@ -1186,6 +1195,11 @@ Environment=GVM_INSTANCE=pz-main
 # these exact properties before writing this file (D-15).
 ProtectHome=no
 ReadWritePaths=/opt/pzserver /home/pzserver/Zomboid /var/log/gvm/pz-main /var/backups/gvm/pz-main /var/lib/gvm/cache/steam/homes/pz-main /var/lib/gvm/instances/pz-main
+
+# The runner cannot open /etc/gvm (6.4), so its own definition reaches it the
+# way a secret does. Unconditional: the unit cannot start without either.
+LoadCredential=gvm.instance.yaml:/etc/gvm/instances/pz-main.yaml
+LoadCredential=gvm.manifest.lock.yaml:/etc/gvm/instances/pz-main.d/manifest.lock.yaml
 
 LoadCredential=rcon:/etc/gvm/secrets/instances/pz-main/rcon
 LoadCredential=admin:/etc/gvm/secrets/instances/pz-main/admin
